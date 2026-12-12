@@ -53,7 +53,7 @@ function updateProfileSource(name){
  if(!record)return;
  const d=DATA.project.counties[name];if(!d)return;
  d.offices=d.offices||{};
- const set=(id,yes)=>{if(yes)d.offices[id]={status:'filled',holder:'Filled'};else d.offices[id]={status:'not-filled',holder:''}};
+ const set=(id,yes)=>{const existing=d.offices[id]||{};if(yes)d.offices[id]={...existing,status:'filled',holder:existing.holder&&existing.holder!=='Not Filled'?existing.holder:'Filled'};else d.offices[id]={...existing,status:'not-filled',holder:''}};
  set('assemblyChair',record.representative);
  set('chiefJustice',record.chiefJustice);
  set('associateJustice1',Number(record.associateJustices)>=1);
