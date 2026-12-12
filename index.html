@@ -15,4 +15,91 @@ function openCounty(name){const d=DATA.project.counties[name]||{};if(d.clickable
 function openState(){const d=DATA.project.statePage||{};setSeal(d.sealImage);document.getElementById('countyTitle').textContent=d.title||'Texas state Republic';document.getElementById('officesTitle').textContent='State Offices (interim)';document.getElementById('facts').innerHTML=[['Population',d.population],['Admitted',d.admitted],['Settled on Land',d.settledOnLand]].map(x=>'<div class="fact">'+esc(x[0])+': <b>'+esc(x[1]||'—')+'</b></div>').join('');setOffices(DATA.project.stateOfficeRoles||[],d.offices);document.getElementById('description').hidden=true;document.getElementById('updated').textContent='Last updated on '+(d.lastUpdated||'Not yet updated');showProfile();location.hash='state'}
 function showMap(){map.style.display='block';profile.classList.remove('open');history.replaceState(null,'',location.pathname+location.search)}
 const directory=document.getElementById('directory');Object.values(DATA.project.districts||{}).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})).forEach(d=>{const section=document.createElement('section');section.className='district';section.style.setProperty('--district-color',/^#[0-9a-f]{6}$/i.test(d.color||'')?d.color:'#8f8f8f');const heading=document.createElement('h2');heading.textContent=d.name.replace(/^District 0?/,'District ');const list=document.createElement('div');list.className='district-counties';DATA.countyNames.filter(name=>DATA.project.counties[name]?.districtId===d.id).forEach(name=>{const b=document.createElement('button');b.textContent=name;b.disabled=DATA.project.counties[name]?.clickable===false;b.onclick=()=>openCounty(name);list.appendChild(b)});section.append(heading,list);directory.appendChild(section)});const stateButton=document.createElement('button');stateButton.id='stateButton';stateButton.className='state-button';stateButton.textContent='State Offices';stateButton.onclick=openState;directory.appendChild(stateButton);document.querySelectorAll('[data-county]').forEach(p=>{const name=p.getAttribute('data-county');p.onclick=()=>openCounty(name);p.onmouseenter=()=>prompt.textContent=name+' County';p.onmouseleave=()=>prompt.textContent='Point to a county to identify it or select one by district'});document.getElementById('back').onclick=showMap;if(location.hash==='#state')openState();else{const match=decodeURIComponent(location.hash).match(/^#county\/(.+)$/);if(match&&DATA.countyNames.includes(match[1]))openCounty(match[1])}
+</script><!-- Texas County Map Studio live dataset integration v1 -->
+<style>
+/* Keep map and district directory in the same responsive coordinate frame. */
+.public-layout .map-wrap svg.map-svg{width:100%!important;max-width:100%!important;height:auto!important;max-height:none!important;margin:0 auto!important}
+#countyModeControl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:7px 12px;background:#fffaf0;color:#092a3c;border-bottom:1px solid #a69b85}
+#countyModeControl select{min-width:210px;padding:5px;font-size:14px}
+#countyModeControl label{font-size:14px;font-weight:bold}
+</style>
+<script>
+(function(){
+'use strict';
+const labels={representatives:'With / without Representatives',reseating:'Redeemed / Reseated',members:'Republic Membership',districts:'Districts',offices:'County Positions'};
+const fixed={yes:'#2676af',no:'#e3c44b',none:'#c4b596',redeemed:'#1e9470',reseated:'#6f4cab'};
+let current=null,mode='representatives';
+const norm=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
+const byName={};
+function districtColor(val){let h=0;for(const x of String(val||''))h=(h*31+x.charCodeAt(0))>>>0;return 'hsl('+(h%360)+',58%,57%)'}
+function color(d){
+ if(!d)return fixed.none;
+ const members=Number(d.members||0),occupied=Number(d.positionsFilled||0);
+ if(mode==='representatives')return d.representative?fixed.yes:(members?fixed.no:fixed.none);
+ if(mode==='reseating')return /^(yes|true|reseated)$/i.test(String(d.reseated||''))?fixed.reseated:/^(yes|true|redeemed)$/i.test(String(d.redeemed||''))?fixed.redeemed:members?fixed.no:fixed.none;
+ if(mode==='members')return members>=10?'#14558b':members>=5?'#3f89af':members?'#9dd0df':fixed.none;
+ if(mode==='offices')return occupied>=6?'#137a4b':occupied>=3?'#65ab7a':occupied?'#dfbc56':fixed.none;
+ if(mode==='districts')return d.district?districtColor(d.district):fixed.none;
+ return fixed.none;
+}
+function drawLegend(){
+ const list=document.getElementById('countyStatusLegendList'),heading=document.querySelector('#countyStatusLegend strong');
+ const opts=mode==='representatives'?[[fixed.yes,'Representative'],[fixed.no,'Members, no Representative'],[fixed.none,'No active members']]:mode==='reseating'?[[fixed.reseated,'Reseated'],[fixed.redeemed,'Redeemed'],[fixed.no,'Not designated, members'],[fixed.none,'No active members']]:mode==='members'?[['#14558b','10+ members'],['#3f89af','5–9 members'],['#9dd0df','1–4 members'],[fixed.none,'0 members']]:mode==='offices'?[['#137a4b','6+ positions'],['#65ab7a','3–5 positions'],['#dfbc56','1–2 positions'],[fixed.none,'No positions']]:[[fixed.none,'Not assigned'],['#3f89af','District colors vary']];
+ heading.textContent='Map Legend — '+labels[mode];list.replaceChildren();
+ for(const [c,label] of opts){const li=document.createElement('li'),sw=document.createElement('span'),txt=document.createElement('span');sw.className='legend-swatch';sw.style.backgroundColor=c;txt.textContent=label;li.append(sw,txt);list.append(li)}
+}
+function updateProfileSource(name){
+ const record=byName[norm(name)];
+ if(!record)return;
+ const d=DATA.project.counties[name];if(!d)return;
+ d.offices=d.offices||{};
+ const set=(id,yes)=>{if(yes)d.offices[id]={status:'filled',holder:'Filled'};else d.offices[id]={status:'not-filled',holder:''}};
+ set('assemblyChair',record.representative);
+ set('chiefJustice',record.chiefJustice);
+ set('associateJustice1',Number(record.associateJustices)>=1);
+ set('associateJustice2',Number(record.associateJustices)>=2);
+ set('countyClerk',record.clerk);
+ set('sheriff',record.sheriff);
+ d.redeemed=record.redeemed||d.redeemed;
+ d.settled=record.reseated||d.settled;
+}
+function paint(){
+ if(!current||!Array.isArray(current.counties))return;
+ Object.keys(byName).forEach(k=>delete byName[k]);
+ for(const d of current.counties){if(d&&d.county)byName[norm(d.county)]=d}
+ document.querySelectorAll('path[data-county]').forEach(el=>{const d=byName[norm(el.dataset.county)];el.setAttribute('fill',color(d))});
+ const modeSelect=document.getElementById('txDisplayMode');if(modeSelect)modeSelect.value=mode;
+ drawLegend();
+ for(const name of DATA.countyNames)updateProfileSource(name);
+ if(document.getElementById('profile').classList.contains('open')&&location.hash.startsWith('#county/')) {
+   const name=decodeURIComponent(location.hash.slice(8));const d=byName[norm(name)];
+   if(d){setOffices(DATA.project.countyOfficeRoles||[],DATA.project.counties[name]?.offices||{});appendMemberFact(d)}
+ }
+}
+function appendMemberFact(d){
+ const facts=document.getElementById('facts');if(!facts)return;
+ facts.querySelectorAll('[data-republic-members]').forEach(el=>el.remove());
+ const div=document.createElement('div');div.className='fact';div.dataset.republicMembers='1';
+ div.textContent='Republic Members: ';const b=document.createElement('b');b.textContent=String(d.members||0);div.appendChild(b);facts.appendChild(div);
+}
+const originalOpenCounty=openCounty;
+openCounty=function(name){updateProfileSource(name);originalOpenCounty(name);const d=byName[norm(name)];if(d)appendMemberFact(d)};
+const control=document.createElement('div');control.id='countyModeControl';
+const label=document.createElement('label');label.textContent='Display map by:';label.htmlFor='txDisplayMode';
+const select=document.createElement('select');select.id='txDisplayMode';
+Object.entries(labels).forEach(([key,label])=>{const o=document.createElement('option');o.value=key;o.textContent=label;select.append(o)});
+select.onchange=()=>{mode=select.value;paint()};
+control.append(label,select);
+document.querySelector('.public-heading').insertAdjacentElement('afterend',control);
+window.addEventListener('message',event=>{
+  if(!event.data||event.data.type!=='tx-map-preview-v1')return;
+  // Preview contains public county-level aggregates only, never personal roster rows.
+  if(!event.source||event.source!==window.parent)return;
+  if(event.origin!=='https://indigoenterpriseslimited-jpg.github.io'&&!/^http:\/\/localhost:\d+$/.test(event.origin))return;
+  if(!event.data.payload||!Array.isArray(event.data.payload.counties))return;
+  current=event.data.payload;mode=labels[event.data.mode]?event.data.mode:mode;paint();
+});
+const url=new URL(location.href);const requested=url.searchParams.get('mode');if(requested&&labels[requested])mode=requested;
+fetch('./county-data.json?cache='+Date.now(),{cache:'no-store'}).then(res=>res.ok?res.json():null).then(json=>{if(json&&Array.isArray(json.counties)){current=json;paint()}}).catch(()=>{});
+})();
 </script></body></html>
