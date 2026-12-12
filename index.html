@@ -28,7 +28,7 @@ const directory=document.getElementById('directory');Object.values(DATA.project.
 'use strict';
 const labels={representatives:'With / without Representatives',reseating:'Redeemed / Reseated',members:'Republic Membership',districts:'Districts',offices:'County Positions'};
 const fixed={yes:'#2676af',no:'#e3c44b',none:'#c4b596',redeemed:'#1e9470',reseated:'#6f4cab'};
-let current=null,mode='representatives';
+let current=null,mode='representatives',previewActive=false;
 const norm=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
 const byName={};
 function districtColor(val){let h=0;for(const x of String(val||''))h=(h*31+x.charCodeAt(0))>>>0;return 'hsl('+(h%360)+',58%,57%)'}
@@ -39,7 +39,7 @@ function color(d){
  if(mode==='reseating')return /^(yes|true|reseated)$/i.test(String(d.reseated||''))?fixed.reseated:/^(yes|true|redeemed)$/i.test(String(d.redeemed||''))?fixed.redeemed:members?fixed.no:fixed.none;
  if(mode==='members')return members>=10?'#14558b':members>=5?'#3f89af':members?'#9dd0df':fixed.none;
  if(mode==='offices')return occupied>=6?'#137a4b':occupied>=3?'#65ab7a':occupied?'#dfbc56':fixed.none;
- if(mode==='districts')return d.district?districtColor(d.district):fixed.none;
+ if(mode==='districts'){const original=DATA.project.counties[d.county]?.districtId;return d.district?districtColor(d.district):(DATA.project.districts?.[original]?.color||fixed.none);}
  return fixed.none;
 }
 function drawLegend(){
@@ -97,9 +97,9 @@ window.addEventListener('message',event=>{
   if(!event.source||event.source!==window.parent)return;
   if(event.origin!=='https://indigoenterpriseslimited-jpg.github.io'&&!/^http:\/\/localhost:\d+$/.test(event.origin))return;
   if(!event.data.payload||!Array.isArray(event.data.payload.counties))return;
-  current=event.data.payload;mode=labels[event.data.mode]?event.data.mode:mode;paint();
+  previewActive=true;current=event.data.payload;mode=labels[event.data.mode]?event.data.mode:mode;paint();
 });
 const url=new URL(location.href);const requested=url.searchParams.get('mode');if(requested&&labels[requested])mode=requested;
-fetch('./county-data.json?cache='+Date.now(),{cache:'no-store'}).then(res=>res.ok?res.json():null).then(json=>{if(json&&Array.isArray(json.counties)){current=json;paint()}}).catch(()=>{});
+fetch('./county-data.json?cache='+Date.now(),{cache:'no-store'}).then(res=>res.ok?res.json():null).then(json=>{if(!previewActive&&json&&Array.isArray(json.counties)){current=json;if(!requested&&labels[json.defaultMode])mode=json.defaultMode;paint()}}).catch(()=>{});
 })();
 </script></body></html>
